@@ -1,5 +1,6 @@
 
 "use client";
+import LivePrice from "./liveprice";
 
 import { useState } from "react";
 
@@ -9,6 +10,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-white p-6">
+      <LivePrice />
       <header className="flex justify-between items-center mb-10">
         <h1 className="text-3xl font-bold text-emerald-400">
           OIGO TRADING
@@ -72,9 +74,83 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="bg-slate-900 rounded-xl p-6 mt-8">
+        <h2 className="text-2xl font-bold mb-5">
+          OIGO Trading Signals
+        </h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-slate-800 p-5 rounded-xl">
+            <p className="text-slate-400">Market</p>
+            <h3 className="text-xl font-bold mt-2">EUR/USD</h3>
+          </div>
+
+          <div className="bg-slate-800 p-5 rounded-xl">
+            <p className="text-slate-400">Signal</p>
+            <h3 className="text-xl font-bold text-emerald-400 mt-2">
+              DEMO BUY
+            </h3>
+          </div>
+
+          <div className="bg-slate-800 p-5 rounded-xl">
+            <p className="text-slate-400">Status</p>
+            <h3 className="text-xl font-bold text-yellow-400 mt-2">
+              Waiting
+            </h3>
+          </div>
+        </div>
+
+        <p className="text-sm text-slate-500 mt-4">
+          Demonstration signal only. Not a live trading recommendation.
+        </p>
+      </section>
+
+      <section className="bg-slate-900 rounded-xl p-6 mt-8">
+        <h2 className="text-2xl font-bold mb-5">
+          OIGO AI Market Analysis
+        </h2>
+
+        <div className="bg-slate-800 rounded-xl p-5">
+          <p className="text-slate-400">
+            Selected Market
+          </p>
+
+          <h3 className="text-xl font-bold mt-2">
+            {pair}
+          </h3>
+
+          <div className="flex justify-between items-center mt-6">
+            <span className="text-slate-400">
+              Market Direction
+            </span>
+
+            <span className="text-yellow-400 font-bold">
+              ANALYSIS PENDING
+            </span>
+          </div>
+
+          <div className="mt-5 border-t border-slate-700 pt-4">
+            <p className="text-slate-400 text-sm">
+              AI Insights
+            </p>
+
+            <p className="mt-2 text-white">
+              Market analysis will appear here once the
+              AI analysis engine is connected.
+            </p>
+          </div>
+        </div>
+
+        <p className="text-xs text-slate-500 mt-4">
+          Analysis is not yet connected to live AI services.
+        </p>
+      </section>
+
       <footer className="text-center text-slate-500 mt-10">
         Oigo Trading © 2026
       </footer>
     </main>
   );
 }
+
+
