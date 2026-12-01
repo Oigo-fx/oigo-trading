@@ -5,215 +5,246 @@ import { useEffect, useState } from "react";
 import { createClient } from "./lib/supabase/client";
 import LivePrice from "./liveprice";
 
+type Trade = {
+  id: number;
+  pair: string;
+  side: "BUY" | "SELL";
+  amount: number;
+  time: string;
+};
+
 export default function Home() {
-  const [pair, setPair] = useState("EUR/USD");
-  const [balance] = useState(10000);
+  const supabase = createClient();
+
   const [email, setEmail] = useState("");
-  const [checking, setChecking] = useState(true);
-  const [loggingOut, setLoggingOut] = useState(false);
+  const [balance, setBalance] = useState(10000);
+  const [tradeAmount, setTradeAmount] = useState(100);
+  const [pair, setPair] = useState("EUR/USD");
+  const [trades, setTrades] = useState<Trade[]>([]);
 
   useEffect(() => {
-    const supabase = createClient();
-
     async function checkUser() {
-      const { data, error } = await supabase.auth.getUser();
+      const { data } = await supabase.auth.getUser();
 
-      if (error || !data.user) {
+      if (!data.user) {
         window.location.href = "/login";
         return;
       }
 
-      setEmail(data.user.email ?? "");
-      setChecking(false);
+      setEmail(data.user.email || "");
     }
 
     checkUser();
   }, []);
 
   async function handleLogout() {
-    setLoggingOut(true);
-
-    const supabase = createClient();
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      alert(error.message);
-      setLoggingOut(false);
-      return;
-    }
-
+    await supabase.auth.signOut();
     window.location.href = "/login";
   }
 
-  if (checking) {
-    return (
-      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
-        Checking your account...
-      </main>
-    );
+  function handleDemoTrade(side: "BUY" | "SELL") {
+    if (!Number.isFinite(tradeAmount) || tradeAmount <= 0) {
+      alert("Enter a valid trade amount.");
+      return;
+    }
+
+    if (tradeAmount > balance) {
+      alert("Insufficient demo balance.");
+      return;
+    }
+
+    setBalance((previous) => previous - tradeAmount);
+
+    const newTrade: Trade = {
+      id: Date.now(),
+      pair,
+      side,
+      amount: tradeAmount,
+      time: new Date().toLocaleString(),
+    };
+
+    setTrades((previous) => [newTrade, ...previous]);
+
+    alert("Demo trade recorded successfully.");
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white p-6">
-      <LivePrice />
+    <main className="min-h-screen bg-gray-950 text-white p-4 md:p-8">
+      <div className="max-w-7xl mx-auto">
 
-      <header className="flex flex-wrap justify-between items-center gap-4 mb-10">
-        <h1 className="text-3xl font-bold text-emerald-400">
-          OIGO TRADING
-        </h1>
-
-        <div className="flex flex-wrap items-center gap-4">
+        <header className="flex flex-wrap justify-between items-center gap-4 mb-8">
           <div>
-            <p className="text-xs text-slate-400">Logged in as</p>
-            <p className="text-sm text-white">{email}</p>
+            <h1 className="text-3xl font-bold text-green-500">
+              OIGO TRADING
+            </h1>
+            <p className="text-gray-400">Professional Trading Dashboard</p>
+            <p className="text-xs text-gray-500 mt-1">{email}</p>
           </div>
 
-<a
-  href="/api/deriv"
-  className="bg-blue-600 hover:bg-blue-700 rounded-lg px-4 py-2 font-bold text-white"
->
-  Connect Deriv
-</a>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href="/api/deriv"
+              className="bg-blue-600 hover:bg-blue-700 rounded-lg px-4 py-2 font-bold"
+            >
+              Connect Deriv
+            </a>
 
-          <button
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="bg-red-600 hover:bg-red-700 rounded-lg px-4 py-2 font-bold disabled:opacity-50"
-          >
-            {loggingOut ? "Logging out..." : "Logout"}
-          </button>
+            <button
+              onClick={handleLogout}
+              className="bg-red-600 hover:bg-red-700 rounded-lg px-4 py-2 font-bold"
+            >
+              Logout
+            </button>
+          </div>
+        </header>
 
-          <span className="text-sm text-green-400">
-            ● Demo Dashboard
-          </span>
-        </div>
-      </header>
-
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bg-slate-900 p-6 rounded-xl">
-          <p className="text-slate-400">Account Balance</p>
-          <h2 className="text-3xl font-bold">
-            ${balance.toLocaleString()}
-          </h2>
-          <p className="text-xs text-yellow-400 mt-2">
-            Demo balance only
-          </p>
+        <div className="bg-yellow-900/30 border border-yellow-600 rounded-xl p-3 mb-6 text-yellow-300 text-sm">
+          DEMO MODE ONLY — Orders below are simulated and do not reach Deriv.
         </div>
 
-        <div className="bg-slate-900 p-6 rounded-xl">
-          <p className="text-slate-400">Trading Pair</p>
-          <select
-            value={pair}
-            onChange={(e) => setPair(e.target.value)}
-            className="bg-slate-800 p-3 mt-3 rounded-lg"
-          >
-            <option>EUR/USD</option>
-            <option>GBP/USD</option>
-            <option>USD/JPY</option>
-            <option>EUR/GBP</option>
-          </select>
-        </div>
-
-        <div className="bg-slate-900 p-6 rounded-xl">
-          <p className="text-slate-400">Platform</p>
-          <h2 className="text-xl text-emerald-400">
-            Oigo FX Terminal
-          </h2>
-        </div>
-      </section>
-
-      <section className="bg-slate-900 rounded-xl p-6 mt-8">
-        <h2 className="text-2xl font-bold mb-4">
-          {pair} Market
-        </h2>
-
-        <div className="h-64 flex items-center justify-center border border-slate-700 rounded-xl">
-          <iframe
-  src={`https://s.tradingview.com/widgetembed/?symbol=FX%3A${pair.replace("/", "")}&interval=60&theme=dark&style=1`}
-  className="w-full h-full rounded-xl"
-  title={`${pair} Live Trading Chart`}
-  allowFullScreen
-/>
-        </div>
-
-        <div className="flex gap-4 mt-6">
-          <button className="bg-green-600 hover:bg-green-700 rounded-lg p-4 flex-1 font-bold">
-            BUY
-          </button>
-
-          <button className="bg-red-600 hover:bg-red-700 rounded-lg p-4 flex-1 font-bold">
-            SELL
-          </button>
-        </div>
-        <p className="text-xs text-yellow-400 mt-3">
-          Demo interface only. BUY and SELL do not place real trades.
-        </p>
-      </section>
-
-      <section className="bg-slate-900 rounded-xl p-6 mt-8">
-        <h2 className="text-2xl font-bold mb-5">
-          OIGO Trading Signals
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-slate-800 p-5 rounded-xl">
-            <p className="text-slate-400">Market</p>
-            <h3 className="text-xl font-bold mt-2">EUR/USD</h3>
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          <div className="bg-gray-900 rounded-xl p-5">
+            <p className="text-gray-400">Demo Account Balance</p>
+            <h2 className="text-3xl font-bold text-green-400 mt-2">
+              ${balance.toFixed(2)}
+            </h2>
           </div>
 
-          <div className="bg-slate-800 p-5 rounded-xl">
-            <p className="text-slate-400">Signal</p>
-            <h3 className="text-xl font-bold text-emerald-400 mt-2">
-              DEMO BUY
-            </h3>
+          <div className="bg-gray-900 rounded-xl p-5">
+            <p className="text-gray-400">Trading Platform</p>
+            <h2 className="text-2xl font-bold mt-2">Deriv + MT5</h2>
           </div>
 
-          <div className="bg-slate-800 p-5 rounded-xl">
-            <p className="text-slate-400">Status</p>
-            <h3 className="text-xl font-bold text-yellow-400 mt-2">
-              Waiting
-            </h3>
+          <div className="bg-gray-900 rounded-xl p-5">
+            <p className="text-gray-400">Account Status</p>
+            <h2 className="text-2xl font-bold text-green-400 mt-2">
+              Demo Active
+            </h2>
           </div>
-        </div>
+        </section>
 
-        <p className="text-sm text-slate-500 mt-4">
-          Demonstration signal only. Not a live trading recommendation.
-        </p>
-      </section>
+        <section className="bg-gray-900 rounded-xl p-5 mb-8">
+          <h2 className="text-xl font-bold mb-4">Live Market Price</h2>
+          <LivePrice />
+        </section>
 
-      <section className="bg-slate-900 rounded-xl p-6 mt-8">
-        <h2 className="text-2xl font-bold mb-5">
-          OIGO AI Market Analysis
-        </h2>
+        <section className="bg-gray-900 rounded-xl p-5 mb-8">
+          <h2 className="text-xl font-bold mb-4">Live Trading Chart</h2>
 
-        <div className="bg-slate-800 rounded-xl p-5">
-          <p className="text-slate-400">Selected Market</p>
+          <div className="w-full overflow-hidden rounded-lg">
+            <iframe
+              title="EUR/USD TradingView Chart"
+              src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=FX%3AEURUSD&interval=60&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=1e293b&theme=dark&style=1&timezone=Etc%2FUTC&withdateranges=1&hideideas=1"
+              className="w-full h-[450px] border-0"
+              allowFullScreen
+            />
+          </div>
+        </section>
 
-          <h3 className="text-xl font-bold mt-2">{pair}</h3>
+        <section className="bg-gray-900 rounded-xl p-5 mb-8">
+          <h2 className="text-xl font-bold mb-4">Manual Demo Trading</h2>
 
-          <div className="flex justify-between items-center mt-6">
-            <span className="text-slate-400">Market Direction</span>
-            <span className="text-yellow-400 font-bold">
-              ANALYSIS PENDING
-            </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm text-gray-400 mb-2">
+                Select Trading Pair
+              </label>
+
+              <select
+                value={pair}
+                onChange={(event) => setPair(event.target.value)}
+                className="w-full bg-gray-800 rounded-lg p-3"
+              >
+                <option value="EUR/USD">EUR/USD</option>
+                <option value="GBP/USD">GBP/USD</option>
+                <option value="USD/JPY">USD/JPY</option>
+                <option value="AUD/USD">AUD/USD</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm text-gray-400 mb-2">
+                Trade Amount ($)
+              </label>
+
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={tradeAmount}
+                onChange={(event) =>
+                  setTradeAmount(Number(event.target.value))
+                }
+                className="w-full bg-gray-800 rounded-lg p-3"
+              />
+            </div>
           </div>
 
-          <div className="mt-5 border-t border-slate-700 pt-4">
-            <p className="text-slate-400 text-sm">AI Insights</p>
-            <p className="mt-2 text-white">
-              Market analysis will appear here once the AI analysis engine is connected.
+          <div className="flex gap-4 mt-6">
+            <button
+              onClick={() => handleDemoTrade("BUY")}
+              className="bg-green-600 hover:bg-green-700 rounded-lg p-4 flex-1 font-bold"
+            >
+              BUY
+            </button>
+
+            <button
+              onClick={() => handleDemoTrade("SELL")}
+              className="bg-red-600 hover:bg-red-700 rounded-lg p-4 flex-1 font-bold"
+            >
+              SELL
+            </button>
+          </div>
+        </section>
+
+        <section className="bg-gray-900 rounded-xl p-5 mb-8">
+          <h2 className="text-xl font-bold mb-4">Trade History</h2>
+
+          {trades.length === 0 ? (
+            <p className="text-gray-400">No demo trades yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {trades.map((trade) => (
+                <div
+                  key={trade.id}
+                  className="bg-gray-800 rounded-lg p-4 flex flex-wrap justify-between gap-2"
+                >
+                  <div>
+                    <p className="font-bold">
+                      {trade.side} {trade.pair}
+                    </p>
+                    <p className="text-xs text-gray-400">{trade.time}</p>
+                  </div>
+
+                  <p className="font-bold">${trade.amount.toFixed(2)}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-gray-900 rounded-xl p-5">
+            <h2 className="text-xl font-bold mb-3">Trading Signals</h2>
+            <p className="text-green-400">DEMO BUY signal</p>
+            <p className="text-gray-400 text-sm mt-2">
+              Example signal for demonstration. Not a live recommendation.
             </p>
           </div>
-        </div>
 
-        <p className="text-xs text-slate-500 mt-4">
-          Analysis is not yet connected to live AI services.
-        </p>
-      </section>
+          <div className="bg-gray-900 rounded-xl p-5">
+            <h2 className="text-xl font-bold mb-3">AI Market Analysis</h2>
+            <p className="text-gray-400">
+              AI market analysis module is coming next.
+            </p>
+          </div>
+        </section>
 
-      <footer className="text-center text-slate-500 mt-10">
-        Oigo Trading © 2026
-      </footer>
+        <footer className="text-center text-gray-500 text-sm mt-10">
+          OIGO TRADING © 2026 — Demo trading environment
+        </footer>
+
+      </div>
     </main>
   );
 }
