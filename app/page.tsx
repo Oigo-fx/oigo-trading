@@ -14,15 +14,16 @@ type Trade = {
 };
 
 export default function Home() {
-  const supabase = createClient();
-
   const [email, setEmail] = useState("");
   const [balance, setBalance] = useState(10000);
   const [tradeAmount, setTradeAmount] = useState(100);
   const [pair, setPair] = useState("EUR/USD");
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [derivConnected, setDerivConnected] = useState(false);
 
   useEffect(() => {
+    const supabase = createClient();
+
     async function checkUser() {
       const { data } = await supabase.auth.getUser();
 
@@ -35,9 +36,16 @@ export default function Home() {
     }
 
     checkUser();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("deriv_connected") === "true") {
+      setDerivConnected(true);
+      window.history.replaceState({}, "", "/");
+    }
   }, []);
 
   async function handleLogout() {
+    const supabase = createClient();
     await supabase.auth.signOut();
     window.location.href = "/login";
   }
@@ -77,14 +85,18 @@ export default function Home() {
             <h1 className="text-3xl font-bold text-green-500">
               OIGO TRADING
             </h1>
-            <p className="text-gray-400">Professional Trading Dashboard</p>
-            <p className="text-xs text-gray-500 mt-1">{email}</p>
+            <p className="text-gray-400">
+              Professional Trading Dashboard
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {email}
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
             <a
               href="/api/deriv"
-              className="bg-blue-600 hover:bg-blue-700 rounded-lg px-4 py-2 font-bold"
+              className="bg-blue-600 hover:bg-blue-700 rounded-lg px-4 py-2 font-bold text-white"
             >
               Connect Deriv
             </a>
@@ -102,6 +114,12 @@ export default function Home() {
           DEMO MODE ONLY — Orders below are simulated and do not reach Deriv.
         </div>
 
+        {derivConnected && (
+          <div className="bg-green-900/30 border border-green-600 rounded-xl p-3 mb-6 text-green-300">
+            Deriv authorization completed. Account verification is still required.
+          </div>
+        )}
+
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <div className="bg-gray-900 rounded-xl p-5">
             <p className="text-gray-400">Demo Account Balance</p>
@@ -112,7 +130,9 @@ export default function Home() {
 
           <div className="bg-gray-900 rounded-xl p-5">
             <p className="text-gray-400">Trading Platform</p>
-            <h2 className="text-2xl font-bold mt-2">Deriv + MT5</h2>
+            <h2 className="text-2xl font-bold mt-2">
+              Deriv + MT5
+            </h2>
           </div>
 
           <div className="bg-gray-900 rounded-xl p-5">
@@ -124,12 +144,16 @@ export default function Home() {
         </section>
 
         <section className="bg-gray-900 rounded-xl p-5 mb-8">
-          <h2 className="text-xl font-bold mb-4">Live Market Price</h2>
+          <h2 className="text-xl font-bold mb-4">
+            Live Market Price
+          </h2>
           <LivePrice />
         </section>
 
         <section className="bg-gray-900 rounded-xl p-5 mb-8">
-          <h2 className="text-xl font-bold mb-4">Live Trading Chart</h2>
+          <h2 className="text-xl font-bold mb-4">
+            Live Trading Chart
+          </h2>
 
           <div className="w-full overflow-hidden rounded-lg">
             <iframe
@@ -142,7 +166,9 @@ export default function Home() {
         </section>
 
         <section className="bg-gray-900 rounded-xl p-5 mb-8">
-          <h2 className="text-xl font-bold mb-4">Manual Demo Trading</h2>
+          <h2 className="text-xl font-bold mb-4">
+            Manual Demo Trading
+          </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -198,10 +224,14 @@ export default function Home() {
         </section>
 
         <section className="bg-gray-900 rounded-xl p-5 mb-8">
-          <h2 className="text-xl font-bold mb-4">Trade History</h2>
+          <h2 className="text-xl font-bold mb-4">
+            Trade History
+          </h2>
 
           {trades.length === 0 ? (
-            <p className="text-gray-400">No demo trades yet.</p>
+            <p className="text-gray-400">
+              No demo trades yet.
+            </p>
           ) : (
             <div className="space-y-3">
               {trades.map((trade) => (
@@ -213,10 +243,14 @@ export default function Home() {
                     <p className="font-bold">
                       {trade.side} {trade.pair}
                     </p>
-                    <p className="text-xs text-gray-400">{trade.time}</p>
+                    <p className="text-xs text-gray-400">
+                      {trade.time}
+                    </p>
                   </div>
 
-                  <p className="font-bold">${trade.amount.toFixed(2)}</p>
+                  <p className="font-bold">
+                    ${trade.amount.toFixed(2)}
+                  </p>
                 </div>
               ))}
             </div>
@@ -225,15 +259,21 @@ export default function Home() {
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-gray-900 rounded-xl p-5">
-            <h2 className="text-xl font-bold mb-3">Trading Signals</h2>
-            <p className="text-green-400">DEMO BUY signal</p>
+            <h2 className="text-xl font-bold mb-3">
+              Trading Signals
+            </h2>
+            <p className="text-green-400">
+              DEMO BUY signal
+            </p>
             <p className="text-gray-400 text-sm mt-2">
-              Example signal for demonstration. Not a live recommendation.
+              Example signal for demonstration only.
             </p>
           </div>
 
           <div className="bg-gray-900 rounded-xl p-5">
-            <h2 className="text-xl font-bold mb-3">AI Market Analysis</h2>
+            <h2 className="text-xl font-bold mb-3">
+              AI Market Analysis
+            </h2>
             <p className="text-gray-400">
               AI market analysis module is coming next.
             </p>
