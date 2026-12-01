@@ -10,38 +10,84 @@ type Trade = {
   pair: string;
   side: "BUY" | "SELL";
   amount: number;
-  time: string;
+  created_at: string;
 };
+
+const DEFAULT_BALANCE = 10000;
 
 export default function Home() {
   const [email, setEmail] = useState("");
-  const [balance, setBalance] = useState(10000);
+  const [balance, setBalance] = useState(DEFAULT_BALANCE);
   const [tradeAmount, setTradeAmount] = useState(100);
   const [pair, setPair] = useState("EUR/USD");
   const [trades, setTrades] = useState<Trade[]>([]);
   const [derivConnected, setDerivConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [trading, setTrading] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
+    let active = true;
 
-    async function checkUser() {
-      const { data } = await supabase.auth.getUser();
+    async function loadDashboard() {
+      try {
+        const { data: userData, error: userError } =
+          await supabase.auth.getUser();
 
-      if (!data.user) {
-        window.location.href = "/login";
-        return;
+        if (userError || !userData.user) {
+          window.location.href = "/login";
+          return;
+        }
+
+        if (!active) return;
+
+        setEmail(userData.user.email || "");
+
+        const { data: account, error: accountError } =
+          await supabase
+            .from("demo_accounts")
+            .select("balance")
+            .eq("user_id", userData.user.id)
+            .maybeSingle();
+
+        if (accountError) throw accountError;
+
+        const { data: history, error: historyError } =
+          await supabase
+            .from("demo_trades")
+            .select("id, pair, side, amount, created_at")
+            .eq("user_id", userData.user.id)
+            .order("created_at", { ascending: false });
+
+        if (historyError) throw historyError;
+
+        if (!active) return;
+
+        setBalance(
+          account ? Number(account.balance) : DEFAULT_BALANCE
+        );
+
+        setTrades((history || []) as Trade[]);
+      } catch (error) {
+        console.error("Dashboard loading error:", error);
+        alert("Could not load your demo account. Please refresh.");
+      } finally {
+        if (active) setLoading(false);
       }
-
-      setEmail(data.user.email || "");
     }
 
-    checkUser();
+    loadDashboard();
 
     const params = new URLSearchParams(window.location.search);
+
     if (params.get("deriv_connected") === "true") {
       setDerivConnected(true);
       window.history.replaceState({}, "", "/");
     }
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleLogout() {
@@ -50,9 +96,16 @@ export default function Home() {
     window.location.href = "/login";
   }
 
-  function handleDemoTrade(side: "BUY" | "SELL") {
-    if (!Number.isFinite(tradeAmount) || tradeAmount <= 0) {
-      alert("Enter a valid trade amount.");
+  async function handleDemoTrade(side: "BUY" | "SELL") {
+    if (trading) return;
+
+    if (
+      !Number.isFinite(tradeAmount) ||
+      tradeAmount <= 0 ||
+      tradeAmount > 10000 ||
+      Math.round(tradeAmount * 100) !== tradeAmount * 100
+    ) {
+      alert("Enter a valid amount between $0.01 and $10,000.");
       return;
     }
 
@@ -61,19 +114,56 @@ export default function Home() {
       return;
     }
 
-    setBalance((previous) => previous - tradeAmount);
+    setTrading(true);
 
-    const newTrade: Trade = {
-      id: Date.now(),
-      pair,
-      side,
-      amount: tradeAmount,
-      time: new Date().toLocaleString(),
-    };
+    try {
+      const supabase = createClient();
 
-    setTrades((previous) => [newTrade, ...previous]);
+      const { data, error } = await supabase.rpc(
+        "place_demo_trade",
+        {
+          p_pair: pair,
+          p_side: side,
+          p_amount: tradeAmount,
+        }
+      );
 
-    alert("Demo trade recorded successfully.");
+      if (error) throw error;
+
+      const result = data as {
+        success: boolean;
+        balance: number;
+        trade_id: number;
+      };
+
+      if (!result?.success) {
+        throw new Error("Trade was not confirmed.");
+      }
+
+      setBalance(Number(result.balance));
+
+      const { data: history, error: historyError } =
+        await supabase
+          .from("demo_trades")
+          .select("id, pair, side, amount, created_at")
+          .order("created_at", { ascending: false });
+
+      if (historyError) throw historyError;
+
+      setTrades((history || []) as Trade[]);
+
+      alert("Demo trade saved successfully!");
+    } catch (error) {
+      console.error("Demo trade error:", error);
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Could not place demo trade."
+      );
+    } finally {
+      setTrading(false);
+    }
   }
 
   return (
@@ -124,7 +214,7 @@ export default function Home() {
           <div className="bg-gray-900 rounded-xl p-5">
             <p className="text-gray-400">Demo Account Balance</p>
             <h2 className="text-3xl font-bold text-green-400 mt-2">
-              ${balance.toFixed(2)}
+              {loading ? "Loading..." : `$${balance.toFixed(2)}`}
             </h2>
           </div>
 
@@ -195,7 +285,8 @@ export default function Home() {
 
               <input
                 type="number"
-                min="1"
+                min="0.01"
+                max="10000"
                 step="0.01"
                 value={tradeAmount}
                 onChange={(event) =>
@@ -209,16 +300,18 @@ export default function Home() {
           <div className="flex gap-4 mt-6">
             <button
               onClick={() => handleDemoTrade("BUY")}
-              className="bg-green-600 hover:bg-green-700 rounded-lg p-4 flex-1 font-bold"
+              disabled={loading || trading}
+              className="bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded-lg p-4 flex-1 font-bold"
             >
-              BUY
+              {trading ? "PLEASE WAIT..." : "BUY"}
             </button>
 
             <button
               onClick={() => handleDemoTrade("SELL")}
-              className="bg-red-600 hover:bg-red-700 rounded-lg p-4 flex-1 font-bold"
+              disabled={loading || trading}
+              className="bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg p-4 flex-1 font-bold"
             >
-              SELL
+              {trading ? "PLEASE WAIT..." : "SELL"}
             </button>
           </div>
         </section>
@@ -228,7 +321,9 @@ export default function Home() {
             Trade History
           </h2>
 
-          {trades.length === 0 ? (
+          {loading ? (
+            <p className="text-gray-400">Loading trade history...</p>
+          ) : trades.length === 0 ? (
             <p className="text-gray-400">
               No demo trades yet.
             </p>
@@ -244,12 +339,12 @@ export default function Home() {
                       {trade.side} {trade.pair}
                     </p>
                     <p className="text-xs text-gray-400">
-                      {trade.time}
+                      {new Date(trade.created_at).toLocaleString()}
                     </p>
                   </div>
 
                   <p className="font-bold">
-                    ${trade.amount.toFixed(2)}
+                    ${Number(trade.amount).toFixed(2)}
                   </p>
                 </div>
               ))}
