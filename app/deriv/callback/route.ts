@@ -1,57 +1,92 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, randomBytes } from "crypto";
 
 export async function GET(request: NextRequest) {
+  const url = new URL(request.url);
+
+  const code = url.searchParams.get("code");
+  const returnedState = url.searchParams.get("state");
+  const error = url.searchParams.get("error");
+
+  const savedState = request.cookies.get("deriv_state")?.value;
+  const verifier = request.cookies.get("deriv_verifier")?.value;
+
+  const fail = (message: string) => {
+    return NextResponse.json(
+      { success: false, message },
+      { status: 400 }
+    );
+  };
+
+  if (error) {
+    return fail("Deriv authorization was denied or cancelled.");
+  }
+
+  if (
+    !code ||
+    !returnedState ||
+    !savedState ||
+    returnedState !== savedState ||
+    !verifier
+  ) {
+    return fail("Authorization verification failed. Please restart.");
+  }
+
   const appId = process.env.NEXT_PUBLIC_DERIV_APP_ID;
 
   if (!appId) {
-    return NextResponse.json(
-      { error: "Deriv App ID is missing." },
-      { status: 500 }
-    );
+    return fail("Deriv App ID is missing.");
   }
 
-  // This must exactly match the callback registered with Deriv.
   const redirectUri =
     "https://oigo-trading-git-main-gideonoigo3-4522.vercel.app/deriv/callback";
 
-  // Generate secure OAuth state and PKCE verifier.
-  const state = randomBytes(32).toString("hex");
-  const verifier = randomBytes(64).toString("base64url");
+  try {
+    const responseFromDeriv = await fetch(
+      "https://auth.deriv.com/oauth2/token",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: appId,
+          code,
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+        }),
+        cache: "no-store",
+      }
+    );
 
-  const challenge = createHash("sha256")
-    .update(verifier)
-    .digest("base64url");
+    const tokenData = await responseFromDeriv.json();
 
-  // Build Deriv authorization URL.
-  const authUrl = new URL("https://auth.deriv.com/oauth2/auth");
+    if (!responseFromDeriv.ok || !tokenData.access_token) {
+      return fail("Deriv token exchange failed. Check OAuth settings.");
+    }
 
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("client_id", appId);
-  authUrl.searchParams.set("redirect_uri", redirectUri);
-  authUrl.searchParams.set("scope", "trade");
-  authUrl.searchParams.set("state", state);
-  authUrl.searchParams.set("code_challenge", challenge);
-  authUrl.searchParams.set("code_challenge_method", "S256");
+    const dashboard = NextResponse.redirect(
+      new URL("/?deriv_connected=true", request.url)
+    );
 
-  const response = NextResponse.redirect(authUrl);
+    dashboard.cookies.set(
+      "deriv_access_token",
+      tokenData.access_token,
+      {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: Number(tokenData.expires_in) || 3600,
+      }
+    );
 
-  response.cookies.set("deriv_state", state, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 600,
-  });
+    dashboard.cookies.delete("deriv_state");
+    dashboard.cookies.delete("deriv_verifier");
 
-  response.cookies.set("deriv_verifier", verifier, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 600,
-  });
-
-  return response;
+    return dashboard;
+  } catch {
+    return fail("Unable to complete Deriv connection.");
+  }
 }
