@@ -1,9 +1,11 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "./lib/supabase/client";
 import LivePrice from "./liveprice";
+import TradingChart from "./tradingchart";
 
 type Trade = {
   id: number;
@@ -13,111 +15,128 @@ type Trade = {
   created_at: string;
 };
 
-const DEFAULT_BALANCE = 10000;
+type DemoAccount = {
+  balance: number;
+};
+
+const PAIRS = ["EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD"];
 
 export default function Home() {
+  const router = useRouter();
+  const supabase = createClient();
+
   const [email, setEmail] = useState("");
-  const [balance, setBalance] = useState(DEFAULT_BALANCE);
-  const [tradeAmount, setTradeAmount] = useState(100);
+  const [balance, setBalance] = useState(10000);
   const [pair, setPair] = useState("EUR/USD");
+  const [amount, setAmount] = useState("100");
   const [trades, setTrades] = useState<Trade[]>([]);
-  const [derivConnected, setDerivConnected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [trading, setTrading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const refreshDashboard = useCallback(async (userId: string) => {
+    const accountResult = await supabase
+      .from("demo_accounts")
+      .select("balance")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (accountResult.error) {
+      throw accountResult.error;
+    }
+
+    const account = accountResult.data as DemoAccount | null;
+
+    setBalance(Number(account?.balance ?? 10000));
+
+    const tradesResult = await supabase
+      .from("demo_trades")
+      .select("id, pair, side, amount, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    if (tradesResult.error) {
+      throw tradesResult.error;
+    }
+
+    setTrades((tradesResult.data ?? []) as Trade[]);
+  }, [supabase]);
 
   useEffect(() => {
-    const supabase = createClient();
     let active = true;
 
-    async function loadDashboard() {
+    async function initialize() {
       try {
-        const { data: userData, error: userError } =
-          await supabase.auth.getUser();
+        const { data, error } = await supabase.auth.getUser();
 
-        if (userError || !userData.user) {
-          window.location.href = "/login";
+        if (error) throw error;
+
+        if (!data.user) {
+          router.replace("/login");
           return;
         }
 
         if (!active) return;
 
-        setEmail(userData.user.email || "");
-
-        const { data: account, error: accountError } =
-          await supabase
-            .from("demo_accounts")
-            .select("balance")
-            .eq("user_id", userData.user.id)
-            .maybeSingle();
-
-        if (accountError) throw accountError;
-
-        const { data: history, error: historyError } =
-          await supabase
-            .from("demo_trades")
-            .select("id, pair, side, amount, created_at")
-            .eq("user_id", userData.user.id)
-            .order("created_at", { ascending: false });
-
-        if (historyError) throw historyError;
-
-        if (!active) return;
-
-        setBalance(
-          account ? Number(account.balance) : DEFAULT_BALANCE
-        );
-
-        setTrades((history || []) as Trade[]);
-      } catch (error) {
+        setEmail(data.user.email ?? "");
+        await refreshDashboard(data.user.id);
+      } catch (error: unknown) {
         console.error("Dashboard loading error:", error);
-        alert("Could not load your demo account. Please refresh.");
+
+        if (active) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : JSON.stringify(error);
+
+          setErrorMessage(
+            "Dashboard loading failed: " + message
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
     }
 
-    loadDashboard();
-
-    const params = new URLSearchParams(window.location.search);
-
-    if (params.get("deriv_connected") === "true") {
-      setDerivConnected(true);
-      window.history.replaceState({}, "", "/");
-    }
+    initialize();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [router, supabase, refreshDashboard]);
 
-  async function handleLogout() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    window.location.href = "/login";
-  }
-
-  async function handleDemoTrade(side: "BUY" | "SELL") {
+  async function placeTrade(side: "BUY" | "SELL") {
     if (trading) return;
 
-    if (
-      !Number.isFinite(tradeAmount) ||
-      tradeAmount <= 0 ||
-      tradeAmount > 10000 ||
-      Math.round(tradeAmount * 100) !== tradeAmount * 100
-    ) {
-      alert("Enter a valid amount between $0.01 and $10,000.");
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    const tradeAmount = Number(amount);
+
+    if (!Number.isFinite(tradeAmount) || tradeAmount <= 0) {
+      setErrorMessage("Enter a valid trade amount.");
       return;
     }
 
-    if (tradeAmount > balance) {
-      alert("Insufficient demo balance.");
+    if (tradeAmount > 10000) {
+      setErrorMessage("The maximum demo trade is $10,000.");
       return;
     }
 
     setTrading(true);
 
     try {
-      const supabase = createClient();
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError) throw authError;
+
+      if (!authData.user) {
+        router.replace("/login");
+        return;
+      }
 
       const { data, error } = await supabase.rpc(
         "place_demo_trade",
@@ -128,255 +147,289 @@ export default function Home() {
         }
       );
 
-      if (error) throw error;
-
-      const result = data as {
-        success: boolean;
-        balance: number;
-        trade_id: number;
-      };
-
-      if (!result?.success) {
-        throw new Error("Trade was not confirmed.");
+      if (error) {
+        console.error("Supabase trade RPC error:", error);
+        throw error;
       }
 
-      setBalance(Number(result.balance));
+      const result = data as {
+        success?: boolean;
+        balance?: number;
+        trade_id?: number;
+      } | null;
 
-      const { data: history, error: historyError } =
-        await supabase
-          .from("demo_trades")
-          .select("id, pair, side, amount, created_at")
-          .order("created_at", { ascending: false });
+      if (!result || result.success !== true) {
+        throw new Error(
+          "The database did not confirm the demo trade."
+        );
+      }
 
-      if (historyError) throw historyError;
+      await refreshDashboard(authData.user.id);
 
-      setTrades((history || []) as Trade[]);
+      setSuccessMessage(
+        `${side} demo trade placed successfully!`
+      );
+    } catch (error: unknown) {
+      console.error("Demo trade failed:", error);
 
-      alert("Demo trade saved successfully!");
-    } catch (error) {
-      console.error("Demo trade error:", error);
+      const details =
+        typeof error === "object" && error !== null
+          ? [
+              "message" in error ? String(error.message) : "",
+              "details" in error ? String(error.details ?? "") : "",
+              "hint" in error ? String(error.hint ?? "") : "",
+              "code" in error ? "Code: " + String(error.code ?? "") : "",
+            ].filter(Boolean).join(" | ")
+          : String(error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Could not place demo trade."
+      setErrorMessage(
+        "DEMO TRADE FAILED: " +
+        (details || "Unknown error. Check the browser console.")
       );
     } finally {
       setTrading(false);
     }
   }
 
-  return (
-    <main className="min-h-screen bg-gray-950 text-white p-4 md:p-8">
-      <div className="max-w-7xl mx-auto">
+  async function logout() {
+    const { error } = await supabase.auth.signOut();
 
-        <header className="flex flex-wrap justify-between items-center gap-4 mb-8">
+    if (error) {
+      setErrorMessage("Logout failed: " + error.message);
+      return;
+    }
+
+    router.replace("/login");
+  }
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#080d16] text-white flex items-center justify-center">
+        <p className="text-lg">Loading OIGO TRADING...</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-[#080d16] text-white p-3 md:p-6">
+      <div className="max-w-7xl mx-auto space-y-5">
+
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-4">
           <div>
-            <h1 className="text-3xl font-bold text-green-500">
+            <h1 className="text-2xl md:text-3xl font-black text-green-400">
               OIGO TRADING
             </h1>
-            <p className="text-gray-400">
+            <p className="text-xs text-gray-400">
               Professional Trading Dashboard
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
-              {email}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <a
-              href="/api/deriv"
-              className="bg-blue-600 hover:bg-blue-700 rounded-lg px-4 py-2 font-bold text-white"
-            >
-              Connect Deriv
-            </a>
-
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-gray-400">
+              {email}
+            </span>
             <button
-              onClick={handleLogout}
-              className="bg-red-600 hover:bg-red-700 rounded-lg px-4 py-2 font-bold"
+              onClick={logout}
+              className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg text-sm font-bold"
             >
-              Logout
+              LOG OUT
             </button>
           </div>
         </header>
 
-        <div className="bg-yellow-900/30 border border-yellow-600 rounded-xl p-3 mb-6 text-yellow-300 text-sm">
-          DEMO MODE ONLY — Orders below are simulated and do not reach Deriv.
+        <div className="rounded-xl border border-green-800 bg-green-950/40 p-4">
+          <p className="text-green-400 font-bold">
+            DEMO TRADING MODE
+          </p>
+          <p className="text-xs text-gray-300 mt-1">
+            This account uses simulated trades and virtual funds.
+            No real-money orders are being placed.
+          </p>
         </div>
 
-        {derivConnected && (
-          <div className="bg-green-900/30 border border-green-600 rounded-xl p-3 mb-6 text-green-300">
-            Deriv authorization completed. Account verification is still required.
+        {errorMessage && (
+          <div className="rounded-xl border border-red-500 bg-red-950/40 p-4">
+            <p className="font-bold text-red-400">
+              ERROR
+            </p>
+            <p className="text-sm text-red-200 break-words mt-2">
+              {errorMessage}
+            </p>
           </div>
         )}
 
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <div className="bg-gray-900 rounded-xl p-5">
-            <p className="text-gray-400">Demo Account Balance</p>
-            <h2 className="text-3xl font-bold text-green-400 mt-2">
-              {loading ? "Loading..." : `$${balance.toFixed(2)}`}
+        {successMessage && (
+          <div className="rounded-xl border border-green-500 bg-green-950/40 p-4">
+            <p className="text-green-400 font-bold">
+              {successMessage}
+            </p>
+          </div>
+        )}
+
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
+            <p className="text-gray-400 text-sm">
+              Demo Account Balance
+            </p>
+            <h2 className="text-3xl font-black text-green-400 mt-2">
+              ${balance.toFixed(2)}
             </h2>
           </div>
 
-          <div className="bg-gray-900 rounded-xl p-5">
-            <p className="text-gray-400">Trading Platform</p>
-            <h2 className="text-2xl font-bold mt-2">
-              Deriv + MT5
+          <div className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
+            <p className="text-gray-400 text-sm">
+              Total Demo Trades
+            </p>
+            <h2 className="text-3xl font-black mt-2">
+              {trades.length}
             </h2>
           </div>
 
-          <div className="bg-gray-900 rounded-xl p-5">
-            <p className="text-gray-400">Account Status</p>
-            <h2 className="text-2xl font-bold text-green-400 mt-2">
-              Demo Active
+          <div className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
+            <p className="text-gray-400 text-sm">
+              Trading Platform
+            </p>
+            <h2 className="text-xl font-bold text-blue-400 mt-2">
+              OIGO DEMO
             </h2>
           </div>
         </section>
 
-        <section className="bg-gray-900 rounded-xl p-5 mb-8">
-          <h2 className="text-xl font-bold mb-4">
+        <section className="bg-[#111a29] rounded-xl p-4 border border-gray-800">
+          <h2 className="text-lg font-bold mb-4">
             Live Market Price
           </h2>
           <LivePrice />
         </section>
 
-        <section className="bg-gray-900 rounded-xl p-5 mb-8">
-          <h2 className="text-xl font-bold mb-4">
+        <section className="bg-[#111a29] rounded-xl p-4 border border-gray-800">
+          <h2 className="text-lg font-bold mb-4">
             Live Trading Chart
           </h2>
-
-          <div className="w-full overflow-hidden rounded-lg">
-            <iframe
-              title="EUR/USD TradingView Chart"
-              src="https://s.tradingview.com/widgetembed/?frameElementId=tradingview_chart&symbol=FX%3AEURUSD&interval=60&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=1e293b&theme=dark&style=1&timezone=Etc%2FUTC&withdateranges=1&hideideas=1"
-              className="w-full h-[450px] border-0"
-              allowFullScreen
-            />
-          </div>
+          <TradingChart />
         </section>
 
-        <section className="bg-gray-900 rounded-xl p-5 mb-8">
+        <section className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
           <h2 className="text-xl font-bold mb-4">
             Manual Demo Trading
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm text-gray-400 mb-2">
-                Select Trading Pair
-              </label>
+          <label className="block text-sm text-gray-400 mb-2">
+            Trading Pair
+          </label>
 
-              <select
-                value={pair}
-                onChange={(event) => setPair(event.target.value)}
-                className="w-full bg-gray-800 rounded-lg p-3"
-              >
-                <option value="EUR/USD">EUR/USD</option>
-                <option value="GBP/USD">GBP/USD</option>
-                <option value="USD/JPY">USD/JPY</option>
-                <option value="AUD/USD">AUD/USD</option>
-              </select>
-            </div>
+          <select
+            value={pair}
+            onChange={(event) => setPair(event.target.value)}
+            className="w-full bg-[#080d16] border border-gray-700 rounded-lg p-4 mb-4 text-white"
+          >
+            {PAIRS.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
 
-            <div>
-              <label className="block text-sm text-gray-400 mb-2">
-                Trade Amount ($)
-              </label>
+          <label className="block text-sm text-gray-400 mb-2">
+            Trade Amount (USD)
+          </label>
 
-              <input
-                type="number"
-                min="0.01"
-                max="10000"
-                step="0.01"
-                value={tradeAmount}
-                onChange={(event) =>
-                  setTradeAmount(Number(event.target.value))
-                }
-                className="w-full bg-gray-800 rounded-lg p-3"
-              />
-            </div>
-          </div>
+          <input
+            type="number"
+            min="0.01"
+            max="10000"
+            step="0.01"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            className="w-full bg-[#080d16] border border-gray-700 rounded-lg p-4 mb-5 text-white"
+          />
 
-          <div className="flex gap-4 mt-6">
+          <div className="grid grid-cols-2 gap-4">
             <button
-              onClick={() => handleDemoTrade("BUY")}
-              disabled={loading || trading}
-              className="bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded-lg p-4 flex-1 font-bold"
+              onClick={() => placeTrade("BUY")}
+              disabled={trading}
+              className="bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded-lg p-4 font-black"
             >
               {trading ? "PLEASE WAIT..." : "BUY"}
             </button>
 
             <button
-              onClick={() => handleDemoTrade("SELL")}
-              disabled={loading || trading}
-              className="bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg p-4 flex-1 font-bold"
+              onClick={() => placeTrade("SELL")}
+              disabled={trading}
+              className="bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg p-4 font-black"
             >
               {trading ? "PLEASE WAIT..." : "SELL"}
             </button>
           </div>
         </section>
 
-        <section className="bg-gray-900 rounded-xl p-5 mb-8">
+        <section className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
           <h2 className="text-xl font-bold mb-4">
             Trade History
           </h2>
 
-          {loading ? (
-            <p className="text-gray-400">Loading trade history...</p>
-          ) : trades.length === 0 ? (
-            <p className="text-gray-400">
+          {trades.length === 0 ? (
+            <p className="text-gray-400 text-sm">
               No demo trades yet.
             </p>
           ) : (
-            <div className="space-y-3">
-              {trades.map((trade) => (
-                <div
-                  key={trade.id}
-                  className="bg-gray-800 rounded-lg p-4 flex flex-wrap justify-between gap-2"
-                >
-                  <div>
-                    <p className="font-bold">
-                      {trade.side} {trade.pair}
-                    </p>
-                    <p className="text-xs text-gray-400">
-                      {new Date(trade.created_at).toLocaleString()}
-                    </p>
-                  </div>
-
-                  <p className="font-bold">
-                    ${Number(trade.amount).toFixed(2)}
-                  </p>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-gray-400 border-b border-gray-700">
+                  <tr>
+                    <th className="p-3">Pair</th>
+                    <th className="p-3">Direction</th>
+                    <th className="p-3">Amount</th>
+                    <th className="p-3">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trades.map((trade) => (
+                    <tr key={trade.id} className="border-b border-gray-800">
+                      <td className="p-3">{trade.pair}</td>
+                      <td className={`p-3 font-bold ${
+                        trade.side === "BUY"
+                          ? "text-green-400"
+                          : "text-red-400"
+                      }`}>
+                        {trade.side}
+                      </td>
+                      <td className="p-3">
+                        ${Number(trade.amount).toFixed(2)}
+                      </td>
+                      <td className="p-3 text-gray-400">
+                        {new Date(trade.created_at).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-gray-900 rounded-xl p-5">
-            <h2 className="text-xl font-bold mb-3">
+          <div className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
+            <h2 className="font-bold text-lg">
               Trading Signals
             </h2>
-            <p className="text-green-400">
-              DEMO BUY signal
-            </p>
             <p className="text-gray-400 text-sm mt-2">
-              Example signal for demonstration only.
+              Market signals will appear here.
             </p>
           </div>
 
-          <div className="bg-gray-900 rounded-xl p-5">
-            <h2 className="text-xl font-bold mb-3">
+          <div className="bg-[#111a29] rounded-xl p-5 border border-gray-800">
+            <h2 className="font-bold text-lg">
               AI Market Analysis
             </h2>
-            <p className="text-gray-400">
-              AI market analysis module is coming next.
+            <p className="text-gray-400 text-sm mt-2">
+              AI market analysis will appear here.
             </p>
           </div>
         </section>
 
-        <footer className="text-center text-gray-500 text-sm mt-10">
-          OIGO TRADING © 2026 — Demo trading environment
+        <footer className="text-center text-xs text-gray-500 py-4">
+          OIGO TRADING © 2026 | Demo trading only
         </footer>
 
       </div>
