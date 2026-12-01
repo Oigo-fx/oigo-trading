@@ -68,6 +68,13 @@ export default function Home() {
             <p className="text-sm text-white">{email}</p>
           </div>
 
+<a
+  href="/api/deriv"
+  className="bg-blue-600 hover:bg-blue-700 rounded-lg px-4 py-2 font-bold text-white"
+>
+  Connect Deriv
+</a>
+
           <button
             onClick={handleLogout}
             disabled={loggingOut}
