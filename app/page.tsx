@@ -1,49 +1,31 @@
 
-"use client";
-
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { createClient } from "./lib/supabase/client";
 
 export default function Home() {
-  const [loggedIn, setLoggedIn] = useState(false);
-
-  useEffect(() => {
-    const supabase = createClient();
-
-    supabase.auth.getClaims().then(({ data }) => {
-      setLoggedIn(!!data?.claims);
-    });
-  }, []);
-
   return (
     <main className="min-h-screen bg-[#07111f] text-white">
       <nav className="flex items-center justify-between border-b border-white/10 px-6 py-5 md:px-12">
-        <Link href="/" className="text-2xl font-black tracking-wider text-green-400">
+        <Link
+          href="/"
+          className="text-2xl font-black tracking-wider text-green-400"
+        >
           OIGO TRADING
         </Link>
 
         <div className="flex items-center gap-3">
-          {loggedIn ? (
-            <Link
-              href="/dashboard"
-              className="rounded-lg bg-green-500 px-5 py-3 font-bold text-black hover:bg-green-400"
-            >
-              Dashboard
-            </Link>
-          ) : (
-            <>
-              <Link href="/login" className="rounded-lg px-4 py-2 font-semibold hover:bg-white/10">
-                Log in
-              </Link>
-              <Link
-                href="/signup"
-                className="rounded-lg bg-green-500 px-5 py-3 font-bold text-black hover:bg-green-400"
-              >
-                Get Started
-              </Link>
-            </>
-          )}
+          <Link
+            href="/login"
+            className="rounded-lg px-4 py-2 font-semibold hover:bg-white/10"
+          >
+            Log in
+          </Link>
+
+          <Link
+            href="/signup"
+            className="rounded-lg bg-green-500 px-5 py-3 font-bold text-black hover:bg-green-400"
+          >
+            Get Started
+          </Link>
         </div>
       </nav>
 
@@ -66,10 +48,10 @@ export default function Home() {
 
           <div className="mt-9 flex flex-wrap gap-4">
             <Link
-              href={loggedIn ? "/dashboard" : "/signup"}
+              href="/signup"
               className="rounded-xl bg-green-500 px-8 py-4 font-bold text-black transition hover:bg-green-400"
             >
-              {loggedIn ? "Open Dashboard" : "Create Free Account"}
+              Create Free Account
             </Link>
 
             <Link
@@ -91,6 +73,7 @@ export default function Home() {
               <p className="text-sm text-gray-400">OIGO MARKET CENTRE</p>
               <h2 className="mt-1 text-2xl font-bold">Trading Dashboard</h2>
             </div>
+
             <span className="rounded-full bg-green-400/10 px-3 py-2 text-xs font-bold text-green-400">
               DEMO
             </span>
@@ -98,6 +81,7 @@ export default function Home() {
 
           <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
             <p className="text-sm text-gray-400">Platform features</p>
+
             <div className="mt-5 space-y-5">
               {[
                 ["Live Market Charts", "View market price movements"],
@@ -109,6 +93,7 @@ export default function Home() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-400/10 text-green-400">
                     ✓
                   </div>
+
                   <div>
                     <p className="font-semibold">{name}</p>
                     <p className="text-sm text-gray-400">{description}</p>
@@ -123,6 +108,7 @@ export default function Home() {
               <p className="text-sm text-gray-400">Platform</p>
               <p className="mt-2 font-bold text-green-400">OIGO TRADING</p>
             </div>
+
             <div className="rounded-xl bg-black/20 p-4">
               <p className="text-sm text-gray-400">Trading mode</p>
               <p className="mt-2 font-bold text-green-400">Demo</p>
@@ -134,10 +120,14 @@ export default function Home() {
       <section className="border-t border-white/10 bg-[#0a1727] px-6 py-20 md:px-12">
         <div className="mx-auto max-w-7xl">
           <div className="text-center">
-            <p className="font-semibold tracking-widest text-green-400">EXPLORE OIGO</p>
+            <p className="font-semibold tracking-widest text-green-400">
+              EXPLORE OIGO
+            </p>
+
             <h2 className="mt-4 text-3xl font-black md:text-4xl">
               Everything in one trading platform
             </h2>
+
             <p className="mx-auto mt-4 max-w-2xl text-gray-400">
               Tools to help you explore, practise and develop your trading strategies.
             </p>
@@ -168,19 +158,22 @@ export default function Home() {
         <h2 className="text-3xl font-black md:text-4xl">
           Your trading journey starts here.
         </h2>
+
         <p className="mt-4 text-gray-400">
           Create your OIGO account and explore the platform.
         </p>
+
         <Link
-          href={loggedIn ? "/dashboard" : "/signup"}
+          href="/signup"
           className="mt-8 inline-block rounded-xl bg-green-500 px-9 py-4 font-bold text-black hover:bg-green-400"
         >
-          {loggedIn ? "Go to Dashboard" : "Join OIGO Trading"}
+          Join OIGO Trading
         </Link>
       </section>
 
       <footer className="border-t border-white/10 px-6 py-8 text-center text-sm text-gray-500">
-        © {new Date().getFullYear()} OIGO TRADING. All rights reserved.
+       © 2026 OIGO TRADING. All rights reserved.
+
         <p className="mt-2">
           Demo trading platform. Trading involves risk. No real-money broker
           execution is currently enabled.
