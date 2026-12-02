@@ -33,8 +33,21 @@ export async function proxy(request: NextRequest) {
   );
 
   const { data } = await supabase.auth.getClaims();
+  const pathname = request.nextUrl.pathname;
 
-  if (!data?.claims && request.nextUrl.pathname === "/") {
+  const publicRoutes = [
+    "/",
+    "/login",
+    "/signup",
+    "/auth/callback",
+    "/deriv/callback",
+    "/robots.txt",
+    "/sitemap.xml",
+  ];
+
+  const isPublicRoute = publicRoutes.includes(pathname);
+
+  if (!data?.claims && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
