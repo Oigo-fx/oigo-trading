@@ -7,7 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
     },
-    sitemap:
-      "https://oigo-trading-git-main-gideonoigo3-4522.vercel.app/sitemap.xml",
+    sitemap: "https://oigo-trading.vercel.app/sitemap.xml",
   };
 }
