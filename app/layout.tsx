@@ -20,6 +20,9 @@ export const metadata: Metadata = {
     "AI Market Analysis",
   ],
   applicationName: "OIGO TRADING",
+  verification: {
+    google: "2YHw9QchkRLJ5V4n2BrfkZUVTUXqPoqy4ywnrQJGVHc",
+  },
   robots: {
     index: true,
     follow: true,
@@ -30,8 +33,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "OIGO TRADING | Smart Trading Platform",
-    description:
-      "Discover smarter trading with OIGO TRADING.",
+    description: "Discover smarter trading with OIGO TRADING.",
     siteName: "OIGO TRADING",
     type: "website",
   },
