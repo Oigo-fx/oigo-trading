@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
 
 export default function LoginPage() {
@@ -41,9 +42,7 @@ export default function LoginPage() {
           OIGO TRADING
         </h1>
 
-        <h2 className="text-xl text-center mb-6">
-          Welcome Back
-        </h2>
+        <h2 className="text-xl text-center mb-6">Welcome Back</h2>
 
         <label className="block mb-2">Email Address</label>
         <input
@@ -80,8 +79,15 @@ export default function LoginPage() {
         )}
 
         <p className="text-center text-sm text-slate-400 mt-6">
-          Don't have an account? Create one on the Sign Up page.
+          Don't have an account?
         </p>
+
+        <Link
+          href="/signup"
+          className="block text-center mt-3 bg-slate-800 hover:bg-slate-700 text-emerald-400 p-3 rounded-lg font-bold"
+        >
+          Create Account / Sign Up
+        </Link>
       </form>
     </main>
   );

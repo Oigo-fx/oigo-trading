@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
 
 export default function SignupPage() {
@@ -15,19 +16,28 @@ export default function SignupPage() {
     setLoading(true);
     setMessage("");
 
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-    });
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
+      });
 
-    setLoading(false);
-
-    if (error) {
-      setMessage(error.message);
-    } else {
-      setMessage("Registration successful! Check your email to confirm your account.");
+      if (error) {
+        setMessage(error.message);
+      } else {
+        setMessage(
+          "Registration successful! Check your email for the confirmation link."
+        );
+      }
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -79,6 +89,17 @@ export default function SignupPage() {
             {message}
           </p>
         )}
+
+        <p className="text-center text-sm text-slate-400 mt-6">
+          Already have an account?
+        </p>
+
+        <Link
+          href="/login"
+          className="block text-center mt-3 bg-slate-800 hover:bg-slate-700 text-emerald-400 p-3 rounded-lg font-bold"
+        >
+          Login
+        </Link>
       </form>
     </main>
   );
